@@ -6,7 +6,7 @@ self.addEventListener('fetch',e=>{
   const u=new URL(e.request.url);
   if(e.request.method!=='GET')return;
   const isTile=u.hostname.endsWith('openstreetmap.org');
-  const isApi=u.hostname.includes('geodesy.noaa.gov');
+  const isApi=u.hostname.includes('arcgis.com');
   if(isTile||isApi){
     e.respondWith(caches.open(RUNTIME).then(async c=>{
       const hit=await c.match(e.request);
