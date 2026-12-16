@@ -8,10 +8,23 @@ let map, me = null, meMarker = null, target = null, heading = null, selected = n
 
 const MAX_RESULTS = 500; // NGS API hard limit per request
 const norm = a => ({pid:a.pid, name:a.name||'', lat:parseFloat(a.lat), lon:parseFloat(a.lon)});
-const apiUrl = (path, params) => {
-  const u = `${C.API}/${path}?` + new URLSearchParams(params).toString();
-  return C.PROXY ? C.PROXY + encodeURIComponent(u) : u;
-};
+// Try NGS directly first; if the browser blocks it (CORS) fall back to a proxy. Remembers what worked.
+const ROUTES = C.PROXY ? [C.PROXY] : ['', 'https://corsproxy.io/?url=', 'https://api.allorigins.win/raw?url='];
+let route = 0;
+async function apiFetch(path, params, signal){
+  const raw = `${C.API}/${path}?` + new URLSearchParams(params).toString();
+  let lastErr;
+  for (let i = 0; i < ROUTES.length; i++) {
+    const idx = (route + i) % ROUTES.length;
+    try {
+      const r = await fetch(ROUTES[idx] ? ROUTES[idx] + encodeURIComponent(raw) : raw, {signal});
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const d = await r.json();
+      route = idx; return d;
+    } catch (e) { if (e.name === 'AbortError') throw e; lastErr = e; }
+  }
+  throw lastErr;
+}
 // API returns a JSON array; be tolerant of a single object or a wrapped list
 const toList = d => Array.isArray(d) ? d : (d && Array.isArray(d.data) ? d.data : (d && Array.isArray(d.marks) ? d.marks : (d && d.pid ? [d] : [])));
 const status = t => $('status').textContent = t;
@@ -19,7 +32,7 @@ const save = () => { LS.set('ngs_log', log); };
 const saveCache = () => { const k = Object.keys(cache); if (k.length > 5000) k.slice(0, k.length - 5000).forEach(x => delete cache[x]); LS.set('ngs_marks', cache); };
 
 function cls(pid){ const l = log[pid]||{}; return 's-' + (l.status || (l.todo ? 'todo' : 'none')); }
-function icon(pid){ return L.divIcon({className:'pin '+cls(pid), iconSize:[14,14]}); }
+function icon(pid){ return L.divIcon({className:'pin-wrap', html:`<div class="pin ${cls(pid)}"></div>`, iconSize:[24,30], iconAnchor:[12,29]}); }
 
 function addMark(m){
   if (!m.pid || !isFinite(m.lat) || !isFinite(m.lon)) return;
@@ -35,13 +48,10 @@ let loadTimer, inflight;
 async function loadView(){
   if (map.getZoom() < 13) { status('Zoom in to load marks (' + map.getZoom() + '/13)'); return; }
   const b = map.getBounds();
-  const q = apiUrl('bounds', {minlat: b.getSouth(), maxlat: b.getNorth(), minlon: b.getWest(), maxlon: b.getEast()});
   inflight?.abort(); inflight = new AbortController();
   status('Loading marks...');
   try {
-    const r = await fetch(q, {signal: inflight.signal});
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const data = await r.json();
+    const data = await apiFetch('bounds', {minlat: b.getSouth(), maxlat: b.getNorth(), minlon: b.getWest(), maxlon: b.getEast()}, inflight.signal);
     if (data && data.error) throw new Error(data.error.message || data.error || 'service error');
     const arr = toList(data).map(norm);
     arr.forEach(addMark); saveCache();
@@ -49,7 +59,7 @@ async function loadView(){
   } catch (e) {
     if (e.name === 'AbortError') return;
     Object.values(cache).filter(m => b.contains([m.lat, m.lon])).forEach(addMark);
-    status('Offline or blocked: showing cached marks (' + e.message + ')');
+    status('Could not reach NGS (' + e.message + '). Showing cached marks.'); console.error('NGS load failed', e);
   }
 }
 const schedule = () => { clearTimeout(loadTimer); loadTimer = setTimeout(loadView, 500); };
@@ -113,8 +123,7 @@ $('locate').onclick = () => { locate(); if (me) map.setView([me.lat, me.lon], Ma
 $('pidGo').onclick = async () => {
   const pid = $('pidSearch').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); if (!pid) return;
   try {
-    const r = await fetch(apiUrl('pid', {pid})); if (!r.ok) throw new Error('HTTP ' + r.status);
-    const list = toList(await r.json());
+    const list = toList(await apiFetch('pid', {pid}));
     if (!list.length) throw new Error('not found');
     const m = norm(list[0]);
     if (!isFinite(m.lat) || !isFinite(m.lon)) throw new Error('no coordinates');
