@@ -1,8 +1,8 @@
 (() => {
 const C = window.CONFIG, $ = id => document.getElementById(id);
 const LS = {get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set:(k,v)=>localStorage.setItem(k,JSON.stringify(v))};
-let log = LS.get('ngs_log', {});      // pid -> {status, fav, todo, note, ts}
-let cache = LS.get('ngs_marks', {});  // pid -> mark
+let log = LS.get('ngs_log', {});
+let cache = LS.get('ngs_marks', {});
 const markers = new Map();
 let map, me = null, meMarker = null, target = null, heading = null, selected = null, filter = 'all';
 
@@ -31,7 +31,7 @@ let loadTimer, inflight;
 async function loadView(){
   if (map.getZoom() < 13) { status('Zoom in to load marks (' + map.getZoom() + '/13)'); return; }
   const b = map.getBounds();
-  const q = `/bbox?minlat=${b.getSouth()}&maxlat=${b.getNorth()}&minlon=${b.getWest()}&maxlon=${b.getEast()}`;
+  const q = `/bounds?minlat=${b.getSouth()}&maxlat=${b.getNorth()}&minlon=${b.getWest()}&maxlon=${b.getEast()}`;
   inflight?.abort(); inflight = new AbortController();
   status('Loading marks...');
   try {
