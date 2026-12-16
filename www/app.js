@@ -6,10 +6,8 @@ let cache = LS.get('ngs_marks', {});
 const markers = new Map();
 let map, me = null, meMarker = null, target = null, heading = null, selected = null, filter = 'all';
 
-const url = p => { const u = C.NGS_BASE + p; return C.PROXY ? C.PROXY + '?url=' + encodeURIComponent(u) : u; };
-const norm = m => ({pid:m.pid, name:m.name||'', lat:parseFloat(m.lat), lon:parseFloat(m.lon),
-  ellipHeight:m.ellipHeight, posDatum:m.posDatum, posSource:m.posSource, posOrder:m.posOrder,
-  orthoHt:m.orthoHt, vertDatum:m.vertDatum, vertSource:m.vertSource, vertOrder:m.vertOrder});
+const FIELDS = 'PID,NAME,DEC_LAT,DEC_LON';
+const norm = a => ({pid:a.PID, name:a.NAME||'', lat:parseFloat(a.DEC_LAT), lon:parseFloat(a.DEC_LON)});
 const status = t => $('status').textContent = t;
 const save = () => { LS.set('ngs_log', log); };
 const saveCache = () => { const k = Object.keys(cache); if (k.length > 5000) k.slice(0, k.length - 5000).forEach(x => delete cache[x]); LS.set('ngs_marks', cache); };
@@ -18,7 +16,7 @@ function cls(pid){ const l = log[pid]||{}; return 's-' + (l.status || (l.todo ? 
 function icon(pid){ return L.divIcon({className:'pin '+cls(pid), iconSize:[14,14]}); }
 
 function addMark(m){
-  if (!isFinite(m.lat) || !isFinite(m.lon)) return;
+  if (!m.pid || !isFinite(m.lat) || !isFinite(m.lon)) return;
   cache[m.pid] = m;
   let mk = markers.get(m.pid);
   if (mk) { mk.setIcon(icon(m.pid)); return; }
@@ -31,16 +29,17 @@ let loadTimer, inflight;
 async function loadView(){
   if (map.getZoom() < 13) { status('Zoom in to load marks (' + map.getZoom() + '/13)'); return; }
   const b = map.getBounds();
-  const q = `/bounds?minlat=${b.getSouth()}&maxlat=${b.getNorth()}&minlon=${b.getWest()}&maxlon=${b.getEast()}`;
+  const q = `${C.ARC}/query?where=1%3D1&geometry=${b.getWest()},${b.getSouth()},${b.getEast()},${b.getNorth()}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=${FIELDS}&returnGeometry=false&resultRecordCount=2000&f=json`;
   inflight?.abort(); inflight = new AbortController();
   status('Loading marks...');
   try {
-    const r = await fetch(url(q), {signal: inflight.signal});
+    const r = await fetch(q, {signal: inflight.signal});
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const data = await r.json();
-    const arr = Array.isArray(data) ? data : (data.data || data.results || []);
-    arr.map(norm).forEach(addMark); saveCache();
-    status(arr.length + ' marks' + (arr.length >= 500 ? ' (limit hit, zoom in)' : ''));
+    if (data.error) throw new Error(data.error.message || 'service error');
+    const arr = (data.features || []).map(f => norm(f.attributes));
+    arr.forEach(addMark); saveCache();
+    status(arr.length + ' marks' + (arr.length >= 2000 ? ' (limit hit, zoom in)' : ''));
   } catch (e) {
     if (e.name === 'AbortError') return;
     Object.values(cache).filter(m => b.contains([m.lat, m.lon])).forEach(addMark);
@@ -62,9 +61,7 @@ function openPanel(pid){
   const row = (k,v) => v && String(v).trim() ? `<tr><td>${k}</td><td>${v}</td></tr>` : '';
   const st = s => `<button data-s="${s}" class="${l.status===s?'on':''}">${s}</button>`;
   $('panelBody').innerHTML = `<h3>${m.pid} - ${m.name}</h3><div>Distance: ${d}</div>
-  <table>${row('Lat/Lon', m.lat+', '+m.lon)}${row('Ellip. height', m.ellipHeight)}${row('Horiz. datum', m.posDatum)}
-  ${row('Horiz. source', m.posSource)}${row('Horiz. order', m.posOrder)}${row('Ortho height', m.orthoHt)}
-  ${row('Vert. datum', m.vertDatum)}${row('Vert. source', m.vertSource)}${row('Vert. order', m.vertOrder)}</table>
+  <table>${row('Lat/Lon', m.lat+', '+m.lon)}</table>
   <div class="row">${st('found')}${st('notfound')}${st('destroyed')}
   <button id="favB" class="${l.fav?'on':''}">&#9733; Fav</button><button id="todoB" class="${l.todo?'on':''}">To hunt</button></div>
   <textarea id="note" placeholder="Notes (stored on this device)">${l.note||''}</textarea>
@@ -108,11 +105,12 @@ function locate(){
 $('locate').onclick = () => { locate(); if (me) map.setView([me.lat, me.lon], Math.max(map.getZoom(),16)); };
 
 $('pidGo').onclick = async () => {
-  const pid = $('pidSearch').value.trim().toUpperCase(); if (!pid) return;
+  const pid = $('pidSearch').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); if (!pid) return;
   try {
-    const r = await fetch(url('/pid?pid=' + pid)); const d = await r.json();
-    const a = Array.isArray(d) ? d : [d]; const m = norm(a[0]);
-    if (!m.pid || !isFinite(m.lat)) throw new Error('not found');
+    const q = `${C.ARC}/query?where=${encodeURIComponent("PID='" + pid + "'")}&outFields=${FIELDS}&returnGeometry=false&f=json`;
+    const r = await fetch(q); const d = await r.json();
+    if (!d.features || !d.features.length) throw new Error('not found');
+    const m = norm(d.features[0].attributes);
     addMark(m); saveCache(); map.setView([m.lat, m.lon], 17); openPanel(m.pid);
   } catch (e) { status('PID lookup failed: ' + e.message); }
 };
@@ -129,7 +127,7 @@ $('closePanel').onclick = () => $('panel').classList.add('hidden');
 $('export').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(log,null,2)],{type:'application/json'})); a.download = 'ngs-log.json'; a.click(); };
 $('clearCache').onclick = async () => { for (const k of await caches.keys()) await caches.delete(k); cache = {}; LS.set('ngs_marks', {}); status('Cache cleared'); };
 
-map = L.map('map', {zoomControl:false}).setView([41.55, -90.5], 14);
+map = L.map('map', {zoomControl:false}).setView([41.6, -90.5], 14);
 L.control.zoom({position:'bottomright'}).addTo(map);
 L.tileLayer(C.TILE_URL, {maxZoom:19, attribution:'&copy; OpenStreetMap'}).addTo(map);
 map.on('moveend', schedule);
