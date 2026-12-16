@@ -6,7 +6,7 @@ let cache = LS.get('ngs_marks', {});
 const markers = new Map();
 let map, me = null, meMarker = null, target = null, heading = null, selected = null, filter = 'all';
 
-const MAX_RESULTS = 500; // NGS API hard limit per request
+const MAX_RESULTS = 100; // NGS API hard limit per request
 const norm = a => ({pid:a.pid, name:a.name||'', lat:parseFloat(a.lat), lon:parseFloat(a.lon)});
 // Try NGS directly first; if the browser blocks it (CORS) fall back to a proxy. Remembers what worked.
 const ROUTES = C.PROXY ? [C.PROXY] : ['', 'https://corsproxy.io/?url=', 'https://api.allorigins.win/raw?url='];
@@ -62,7 +62,7 @@ async function loadView(){
     status('Could not reach NGS (' + e.message + '). Showing cached marks.'); console.error('NGS load failed', e);
   }
 }
-const schedule = () => { clearTimeout(loadTimer); loadTimer = setTimeout(loadView, 500); };
+const schedule = () => { clearTimeout(loadTimer); loadTimer = setTimeout(loadView, 100); };
 
 function dist(a,b,c,d){ const R=6371000,t=x=>x*Math.PI/180,dl=t(c-a),dn=t(d-b);
   const h=Math.sin(dl/2)**2+Math.cos(t(a))*Math.cos(t(c))*Math.sin(dn/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
