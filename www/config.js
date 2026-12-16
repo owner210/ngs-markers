@@ -1,6 +1,5 @@
 window.CONFIG = {
-  NGS_BASE: 'https://geodesy.noaa.gov/api/nde',
-  PROXY: 'https://ngs-proxy.awwilson40.workers.dev',
+  ARC: 'https://services.arcgis.com/njFNhDsUCentVYJW/ArcGIS/rest/services/NGS_Control_Points/FeatureServer/0',
   TILE_URL: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   DATASHEET_URL: 'https://www.ngs.noaa.gov/cgi-bin/ds_mark.prl?PidBox='
 };
