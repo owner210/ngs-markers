@@ -29,7 +29,7 @@ let loadTimer, inflight;
 async function loadView(){
   if (map.getZoom() < 13) { status('Zoom in to load marks (' + map.getZoom() + '/13)'); return; }
   const b = map.getBounds();
-  const q = `${C.ARC}/query?where=1%3D1&geometry=${b.getWest()},${b.getSouth()},${b.getEast()},${b.getNorth()}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=${FIELDS}&returnGeometry=false&resultRecordCount=2000&f=json`;
+  const q = `${C.ARC}/query?where=1%3D1&geometry=${b.getWest()},${b.getSouth()},${b.getEast()},${b.getNorth()}&geometryType=esriGeometryEnvelope&inSR=104145&spatialRel=esriSpatialRelIntersects&outFields=${FIELDS}&returnGeometry=false&resultRecordCount=2000&f=json`;
   inflight?.abort(); inflight = new AbortController();
   status('Loading marks...');
   try {
