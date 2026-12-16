@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b5d3b">
+<title>NGS Markers</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header>
+  <h1>NGS Markers</h1>
+  <input id="pidSearch" placeholder="PID e.g. KX2493" maxlength="6">
+  <button id="pidGo">Go</button>
+  <button id="locate" title="My location">&#9678;</button>
+  <button id="menuBtn">&#9776;</button>
+</header>
+<div id="map"></div>
+<div id="status">Pan or zoom the map to load marks</div>
+<aside id="panel" class="hidden">
+  <button id="closePanel" class="close">&times;</button>
+  <div id="panelBody"></div>
+</aside>
+<aside id="menu" class="hidden">
+  <button id="closeMenu" class="close">&times;</button>
+  <h2>My marks</h2>
+  <div class="tabs">
+    <button data-f="all" class="on">All</button><button data-f="found">Found</button>
+    <button data-f="todo">To hunt</button><button data-f="fav">Favs</button>
+  </div>
+  <ul id="myList"></ul>
+  <button id="export">Export log (JSON)</button>
+  <button id="clearCache">Clear map cache</button>
+</aside>
+<div id="hud" class="hidden"><div id="arrow">&#10148;</div><div id="hudText"></div><button id="hudStop">Stop</button></div>
+<script src="vendor/leaflet.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body></html>

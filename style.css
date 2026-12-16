@@ -1,0 +1,19 @@
+*{box-sizing:border-box}html,body{margin:0;height:100%;font-family:system-ui,sans-serif}
+header{position:fixed;top:0;left:0;right:0;z-index:1000;display:flex;gap:6px;padding:calc(env(safe-area-inset-top) + 6px) 8px 6px;background:#0b5d3b;color:#fff;align-items:center}
+header h1{font-size:16px;margin:0 auto 0 0}header input{width:110px;padding:6px;border-radius:6px;border:0;text-transform:uppercase}
+button{background:#12834f;color:#fff;border:0;border-radius:6px;padding:7px 10px;font-size:14px}
+#map{position:fixed;top:52px;bottom:0;left:0;right:0;margin-top:env(safe-area-inset-top)}
+#status{position:fixed;bottom:10px;left:50%;transform:translateX(-50%);background:#000b;color:#fff;padding:6px 12px;border-radius:20px;font-size:13px;z-index:900;max-width:90%;text-align:center}
+aside{position:fixed;z-index:1100;background:#fff;box-shadow:0 0 12px #0006;padding:14px;overflow:auto;transition:transform .25s}
+#panel{left:0;right:0;bottom:0;max-height:55%;border-radius:14px 14px 0 0}
+#menu{top:0;bottom:0;right:0;width:min(340px,90%)}
+#panel.hidden{transform:translateY(110%)}#menu.hidden{transform:translateX(110%)}
+.close{position:absolute;top:8px;right:10px;background:#888;font-size:18px;padding:2px 10px}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.row button.on{background:#c47a00}
+table{border-collapse:collapse;width:100%;font-size:13px}td{padding:3px 4px;border-bottom:1px solid #eee}
+textarea{width:100%;height:70px}.tabs{display:flex;gap:4px}.tabs button{background:#777;flex:1}.tabs button.on{background:#12834f}
+#myList{list-style:none;padding:0}#myList li{padding:8px 4px;border-bottom:1px solid #ddd}
+#hud{position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:1050;background:#000c;color:#fff;border-radius:12px;padding:10px 16px;text-align:center}
+#hud.hidden{display:none}#arrow{font-size:46px;line-height:1;transition:transform .2s}
+.pin{border-radius:50%;border:2px solid #fff;width:14px!important;height:14px!important;box-shadow:0 0 3px #000}
+.pin.s-none{background:#2b7de9}.pin.s-found{background:#1db954}.pin.s-notfound{background:#d33}.pin.s-destroyed{background:#555}.pin.s-todo{background:#f5a300}
