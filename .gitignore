@@ -1,0 +1,4 @@
+node_modules/
+android/app/build/
+www/vendor/
+*.keystore

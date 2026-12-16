@@ -1,0 +1,8 @@
+{
+  "appId": "com.example.ngsmarkers",
+  "appName": "NGS Markers",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
