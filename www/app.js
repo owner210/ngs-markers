@@ -170,7 +170,13 @@ $('clearCache').onclick = async () => { for (const k of await caches.keys()) awa
 
 map = L.map('map', {zoomControl:false}).setView([41.6, -90.5], 14);
 L.control.zoom({position:'bottomright'}).addTo(map);
-L.tileLayer(C.TILE_URL, {maxZoom:19, attribution:'&copy; OpenStreetMap'}).addTo(map);
+const street = L.tileLayer(C.TILE_URL, {maxZoom:20, maxNativeZoom:19, attribution:'&copy; OpenStreetMap'});
+const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:20, maxNativeZoom:18, attribution:'Tiles &copy; Esri &mdash; Esri, Vantor, Earthstar Geographics, and the GIS User Community'});
+const labels = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {maxZoom:20, maxNativeZoom:18});
+const hybrid = L.layerGroup([sat, labels]);
+(LS.get('ngs_base', 'sat') === 'street' ? street : hybrid).addTo(map);
+L.control.layers({'Satellite': hybrid, 'Street': street}, null, {position:'topright'}).addTo(map);
+map.on('baselayerchange', e => LS.set('ngs_base', e.name === 'Street' ? 'street' : 'sat'));
 map.on('moveend', schedule);
 Object.values(cache).forEach(addMark);
 loadView();
