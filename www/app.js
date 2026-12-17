@@ -4,13 +4,12 @@ const LS = {get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{
 let log = LS.get('ngs_log', {});
 let cache = LS.get('ngs_marks', {});
 const markers = new Map();
-const LOCAL = new Map(); let localList = [], localFailed = false; const ICONS = new Map();
+const LOCAL = new Map(); let localList = [], localFailed = false;
 const inIowa = c => c.lat > 40.5 && c.lat < 43.4 && c.lng > -96.5 && c.lng < -90.2;
 let map, me = null, meMarker = null, target = null, heading = null, selected = null, filter = 'all';
 
-const MAX_RESULTS = 100; // NGS API hard limit per request
+const MAX_RESULTS = 100;
 const norm = a => ({pid:a.pid, name:a.name||'', lat:parseFloat(a.lat), lon:parseFloat(a.lon)});
-// Try NGS directly first; if the browser blocks it (CORS) fall back to a proxy. Remembers what worked.
 const ROUTES = C.PROXY ? [C.PROXY] : ['', 'https://corsproxy.io/?url=', 'https://api.allorigins.win/raw?url='];
 let route = 0;
 async function apiFetch(path, params, signal){
@@ -27,13 +26,11 @@ async function apiFetch(path, params, signal){
   }
   throw lastErr;
 }
-// API returns a JSON array; be tolerant of a single object or a wrapped list
 const toList = d => Array.isArray(d) ? d : (d && Array.isArray(d.data) ? d.data : (d && Array.isArray(d.marks) ? d.marks : (d && d.pid ? [d] : [])));
 const status = t => $('status').textContent = t;
 const save = () => { LS.set('ngs_log', log); };
 const saveCache = () => { const k = Object.keys(cache); if (k.length > 5000) k.slice(0, k.length - 5000).forEach(x => delete cache[x]); LS.set('ngs_marks', cache); };
 
-function cls(pid){ const l = log[pid]||{}; return 's-' + (l.status || (l.todo ? 'todo' : 'none')); }
 function kind(pid){
   const o = LOCAL.get(pid), t = ((o && o.marker) || '').toUpperCase();
   if (!t) return ['?', '#757575'];
@@ -45,33 +42,39 @@ function kind(pid){
   if (/ROD|PIPE|RIVET|BOLT|NAIL|SPIKE|DRILL|CAP|CROSS|ALUMINUM/.test(t)) return ['R', '#6d4c41'];
   return ['?', '#757575'];
 }
-function icon(pid){
-  const l = log[pid] || {}, [g, c] = kind(pid);
-  const ring = {found:'#00e676', notfound:'#ff1744', destroyed:'#000'}[l.status] || (l.todo ? '#ffd600' : '#fff');
-    const key = g + c + ring;
-  let ic = ICONS.get(key);
-  if (!ic) {
-    ic = L.divIcon({className:'', iconSize:[26,26], iconAnchor:[13,13],
-      html:`<div style="width:26px;height:26px;border-radius:50%;background:${c};color:#fff;border:3px solid ${ring};display:flex;align-items:center;justify-content:center;font:700 13px sans-serif;box-shadow:0 1px 4px #0006">${g}</div>`});
-    ICONS.set(key, ic);
+
+const canvas = L.canvas({padding: 0.5, tolerance: 10});
+const TypeDot = L.CircleMarker.extend({
+  _updatePath(){
+    this._renderer._updateCircle(this);
+    if (this._glyph && this._map && this._map.getZoom() >= 15) {
+      const c = this._renderer._ctx, p = this._point;
+      c.fillStyle = '#fff'; c.font = 'bold 12px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(this._glyph, p.x, p.y + 1);
+    }
   }
-  return ic;
+});
+function sty(pid){
+  const l = log[pid] || {};
+  const ring = {found:'#00e676', notfound:'#ff1744', destroyed:'#000'}[l.status] || (l.todo ? '#ffd600' : '#fff');
+  return {fillColor: kind(pid)[1], fillOpacity: 1, color: ring, weight: 3, radius: 9};
 }
-  
 function addMark(m){
   if (!m.pid || !isFinite(m.lat) || !isFinite(m.lon)) return;
   cache[m.pid] = m;
   let mk = markers.get(m.pid);
-  if (mk) { mk.setIcon(icon(m.pid)); return; }
-  mk = L.marker([m.lat, m.lon], {icon: icon(m.pid)}).addTo(map).on('click', () => openPanel(m.pid));
+  if (mk) { mk._glyph = kind(m.pid)[0]; mk.setStyle(sty(m.pid)); return; }
+  mk = new TypeDot([m.lat, m.lon], Object.assign({renderer: canvas}, sty(m.pid)));
+  mk._glyph = kind(m.pid)[0];
+  mk.addTo(map).on('click', () => openPanel(m.pid));
   markers.set(m.pid, mk);
 }
-function refreshIcon(pid){ const mk = markers.get(pid); if (mk) mk.setIcon(icon(pid)); }
+function refreshIcon(pid){ const mk = markers.get(pid); if (mk) { mk._glyph = kind(pid)[0]; mk.setStyle(sty(pid)); } }
 
 let loadTimer, inflight;
 async function loadView(){
   if (map.getZoom() < 13) { status('Zoom in to load marks (' + map.getZoom() + '/13)'); return; }
-  if (!localFailed && inIowa(map.getCenter())) { showLocal(); return; }
+  if (!localFailed && inIowa(map.getCenter())) return;
   const b = map.getBounds();
   inflight?.abort(); inflight = new AbortController();
   status('Loading marks...');
@@ -98,11 +101,13 @@ const fmtD = m => m > 1609 ? (m/1609.34).toFixed(2)+' mi' : Math.round(m*3.281)+
 function openPanel(pid){
   selected = pid; const m = cache[pid]; if (!m) return;
   const l = log[pid] || {};
+  const o = LOCAL.get(pid);
   const d = me ? fmtD(dist(me.lat, me.lon, m.lat, m.lon)) : '-';
   const row = (k,v) => v && String(v).trim() ? `<tr><td>${k}</td><td>${v}</td></tr>` : '';
   const st = s => `<button data-s="${s}" class="${l.status===s?'on':''}">${s}</button>`;
+  const extra = o ? row('County', o.county) + row('Marker', o.marker) + row('Last report', (o.cond || 'none') + ' ' + o.condDate) + row('Height (ft)', o.heightFt) + row('Position', o.posType) : '';
   $('panelBody').innerHTML = `<h3>${m.pid} - ${m.name}</h3><div>Distance: ${d}</div>
-  <table>${row('Lat/Lon', m.lat+', '+m.lon)}${(()=>{const o=LOCAL.get(pid);return o?row('County',o.county)+row('Marker',o.marker)+row('Last report',(o.cond||'none')+' '+o.condDate)+row('Height (ft)',o.heightFt)+row('Position',o.posType):''})()}</table>${LOCAL.get(pid)?'<p>'+LOCAL.get(pid).desc+'</p>':''}
+  <table>${row('Lat/Lon', m.lat+', '+m.lon)}${extra}</table>${o && o.desc ? '<p>' + o.desc + '</p>' : ''}
   <div class="row">${st('found')}${st('notfound')}${st('destroyed')}
   <button id="favB" class="${l.fav?'on':''}">&#9733; Fav</button><button id="todoB" class="${l.todo?'on':''}">To hunt</button></div>
   <textarea id="note" placeholder="Notes (stored on this device)">${l.note||''}</textarea>
@@ -147,6 +152,8 @@ $('locate').onclick = () => { locate(); if (me) map.setView([me.lat, me.lon], Ma
 
 $('pidGo').onclick = async () => {
   const pid = $('pidSearch').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); if (!pid) return;
+  const o = LOCAL.get(pid);
+  if (o) { const m = {pid:o.pid, name:o.name, lat:o.lat, lon:o.lon}; addMark(m); map.setView([m.lat, m.lon], 17); openPanel(m.pid); return; }
   try {
     const list = toList(await apiFetch('pid', {pid}));
     if (!list.length) throw new Error('not found');
@@ -168,7 +175,7 @@ $('closePanel').onclick = () => $('panel').classList.add('hidden');
 $('export').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(log,null,2)],{type:'application/json'})); a.download = 'ngs-log.json'; a.click(); };
 $('clearCache').onclick = async () => { for (const k of await caches.keys()) await caches.delete(k); cache = {}; LS.set('ngs_marks', {}); status('Cache cleared'); };
 
-map = L.map('map', {zoomControl:false}).setView([41.6, -90.5], 14);
+map = L.map('map', {zoomControl:false, preferCanvas:true}).setView([41.6, -90.5], 14);
 L.control.zoom({position:'bottomright'}).addTo(map);
 const street = L.tileLayer(C.TILE_URL, {maxZoom:20, maxNativeZoom:19, attribution:'&copy; OpenStreetMap'});
 const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:20, maxNativeZoom:18, attribution:'Tiles &copy; Esri &mdash; Esri, Vantor, Earthstar Geographics, and the GIS User Community'});
@@ -180,24 +187,14 @@ map.on('baselayerchange', e => LS.set('ngs_base', e.name === 'Street' ? 'street'
 map.on('moveend', schedule);
 Object.values(cache).forEach(addMark);
 loadView();
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
 
 fetch('data/IA.json').then(r => r.json()).then(d => {
   const F = d.fields;
   localList = d.marks.map(a => { const o = {}; F.forEach((k, i) => o[k] = a[i]); return o; });
   localList.forEach(o => LOCAL.set(o.pid, o));
-  markers.forEach((mk, pid) => mk.setIcon(icon(pid)));
-  showLocal();
+  localList.forEach(o => addMark({pid:o.pid, name:o.name, lat:o.lat, lon:o.lon}));
+  status(localList.length + ' Iowa marks loaded (saved on this device)');
 }).catch(() => { localFailed = true; loadView(); });
-function showLocal(){
-  if (!localList.length || map.getZoom() < 13) return;
-  const b = map.getBounds(); let n = 0;
-  for (const o of localList) {
-    if (n >= 500) break;
-    if (b.contains([o.lat, o.lon])) { addMark({pid:o.pid, name:o.name, lat:o.lat, lon:o.lon}); n++; }
-  }
-  status(n + ' marks (saved on this device)' + (n >= 500 ? ' - zoom in for more' : ''));
-}
-map.on('moveend', showLocal);
 
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
 })();
