@@ -4,6 +4,7 @@ const LS = {get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{
 let log = LS.get('ngs_log', {});
 let cache = LS.get('ngs_marks', {});
 const markers = new Map();
+const LOCAL = new Map(); let localList = [];
 let map, me = null, meMarker = null, target = null, heading = null, selected = null, filter = 'all';
 
 const MAX_RESULTS = 100; // NGS API hard limit per request
@@ -77,7 +78,7 @@ function openPanel(pid){
   const row = (k,v) => v && String(v).trim() ? `<tr><td>${k}</td><td>${v}</td></tr>` : '';
   const st = s => `<button data-s="${s}" class="${l.status===s?'on':''}">${s}</button>`;
   $('panelBody').innerHTML = `<h3>${m.pid} - ${m.name}</h3><div>Distance: ${d}</div>
-  <table>${row('Lat/Lon', m.lat+', '+m.lon)}</table>
+  <table>${row('Lat/Lon', m.lat+', '+m.lon)}${(()=>{const o=LOCAL.get(pid);return o?row('County',o.county)+row('Marker',o.marker)+row('Last report',(o.cond||'none')+' '+o.condDate)+row('Height (ft)',o.heightFt)+row('Position',o.posType):''})()}</table>${LOCAL.get(pid)?'<p>'+LOCAL.get(pid).desc+'</p>':''}
   <div class="row">${st('found')}${st('notfound')}${st('destroyed')}
   <button id="favB" class="${l.fav?'on':''}">&#9733; Fav</button><button id="todoB" class="${l.todo?'on':''}">To hunt</button></div>
   <textarea id="note" placeholder="Notes (stored on this device)">${l.note||''}</textarea>
@@ -150,4 +151,21 @@ map.on('moveend', schedule);
 Object.values(cache).forEach(addMark);
 loadView();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
+
+fetch('data/IA.json').then(r => r.json()).then(d => {
+  const F = d.fields;
+  localList = d.marks.map(a => { const o = {}; F.forEach((k, i) => o[k] = a[i]); return o; });
+  localList.forEach(o => LOCAL.set(o.pid, o));
+  showLocal();
+}).catch(() => {});
+function showLocal(){
+  if (!localList.length || map.getZoom() < 13) return;
+  const b = map.getBounds(); let n = 0;
+  for (const o of localList) {
+    if (n >= 400) break;
+    if (b.contains([o.lat, o.lon])) { addMark({pid:o.pid, name:o.name, lat:o.lat, lon:o.lon}); n++; }
+  }
+}
+map.on('moveend', showLocal);
+
 })();
