@@ -1,51 +1,26 @@
-const SHELL = 'shell-v2', RUNTIME = 'runtime-v2';
-const ASSETS = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'manifest.webmanifest', 'icon.svg', 'vendor/leaflet.js', 'vendor/leaflet.css'];
-
-self.addEventListener('install', e => {
-  e.waitUntil(
-    caches.open(SHELL)
-      .then(c => Promise.allSettled(ASSETS.map(a => c.add(a))))   // one missing file must not break install
-      .then(() => self.skipWaiting())
-  );
-});
-
+const VER = 'ngs-v3';
+self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => {
-  e.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== SHELL && k !== RUNTIME).map(k => caches.delete(k))))
-      .then(() => clients.claim())
-  );
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VER).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
-
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
-  const u = new URL(e.request.url);
-  const isTile = u.hostname.endsWith('openstreetmap.org');
-  const isApi = u.hostname === 'geodesy.noaa.gov';
-
-  // Map tiles: cache-first. NGS API: network-first, fall back to cache when offline.
-  if (isTile || isApi) {
-    e.respondWith(caches.open(RUNTIME).then(async c => {
-      const hit = await c.match(e.request);
-      if (isTile && hit) return hit;
-      try {
-        const r = await fetch(e.request);
-        if (r.ok) c.put(e.request, r.clone());
-        return r;
-      } catch (err) {
-        if (hit) return hit;
-        throw err;
-      }
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const u = new URL(req.url);
+  const isTile = /tile\.openstreetmap\.org|arcgisonline\.com/.test(u.hostname);
+  if (isTile) {
+    e.respondWith(caches.open(VER).then(async c => {
+      const hit = await c.match(req);
+      if (hit) return hit;
+      try { const r = await fetch(req); if (r.ok || r.type === 'opaque') c.put(req, r.clone()); return r; }
+      catch { return hit || Response.error(); }
     }));
     return;
   }
-
-  // App files: network-first so updates show up, cache when offline.
   if (u.origin === location.origin) {
-    e.respondWith(
-      fetch(e.request)
-        .then(r => { if (r.ok) caches.open(SHELL).then(c => c.put(e.request, r.clone())); return r; })
-        .catch(() => caches.match(e.request))
-    );
+    e.respondWith(fetch(req).then(r => {
+      if (r.ok) { const copy = r.clone(); caches.open(VER).then(c => c.put(req, copy)); }
+      return r;
+    }).catch(() => caches.match(req)));
   }
 });
