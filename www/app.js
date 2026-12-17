@@ -4,7 +4,8 @@ const LS = {get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{
 let log = LS.get('ngs_log', {});
 let cache = LS.get('ngs_marks', {});
 const markers = new Map();
-const LOCAL = new Map(); let localList = [];
+const LOCAL = new Map(); let localList = [], localFailed = false; const ICONS = new Map();
+const inIowa = c => c.lat > 40.5 && c.lat < 43.4 && c.lng > -96.5 && c.lng < -90.2;
 let map, me = null, meMarker = null, target = null, heading = null, selected = null, filter = 'all';
 
 const MAX_RESULTS = 100; // NGS API hard limit per request
@@ -47,8 +48,14 @@ function kind(pid){
 function icon(pid){
   const l = log[pid] || {}, [g, c] = kind(pid);
   const ring = {found:'#00e676', notfound:'#ff1744', destroyed:'#000'}[l.status] || (l.todo ? '#ffd600' : '#fff');
-  return L.divIcon({className:'', iconSize:[26,26], iconAnchor:[13,13],
-    html:`<div style="width:26px;height:26px;border-radius:50%;background:${c};color:#fff;border:3px solid ${ring};display:flex;align-items:center;justify-content:center;font:700 13px sans-serif;box-shadow:0 1px 4px #0006">${g}</div>`});
+    const key = g + c + ring;
+  let ic = ICONS.get(key);
+  if (!ic) {
+    ic = L.divIcon({className:'', iconSize:[26,26], iconAnchor:[13,13],
+      html:`<div style="width:26px;height:26px;border-radius:50%;background:${c};color:#fff;border:3px solid ${ring};display:flex;align-items:center;justify-content:center;font:700 13px sans-serif;box-shadow:0 1px 4px #0006">${g}</div>`});
+    ICONS.set(key, ic);
+  }
+  return ic;
 }
   
 function addMark(m){
@@ -64,6 +71,7 @@ function refreshIcon(pid){ const mk = markers.get(pid); if (mk) mk.setIcon(icon(
 let loadTimer, inflight;
 async function loadView(){
   if (map.getZoom() < 13) { status('Zoom in to load marks (' + map.getZoom() + '/13)'); return; }
+  if (!localFailed && inIowa(map.getCenter())) { showLocal(); return; }
   const b = map.getBounds();
   inflight?.abort(); inflight = new AbortController();
   status('Loading marks...');
@@ -174,14 +182,15 @@ fetch('data/IA.json').then(r => r.json()).then(d => {
   localList.forEach(o => LOCAL.set(o.pid, o));
   markers.forEach((mk, pid) => mk.setIcon(icon(pid)));
   showLocal();
-}).catch(() => {});
+}).catch(() => { localFailed = true; loadView(); });
 function showLocal(){
   if (!localList.length || map.getZoom() < 13) return;
   const b = map.getBounds(); let n = 0;
   for (const o of localList) {
-    if (n >= 400) break;
+    if (n >= 500) break;
     if (b.contains([o.lat, o.lon])) { addMark({pid:o.pid, name:o.name, lat:o.lat, lon:o.lon}); n++; }
   }
+  status(n + ' marks (saved on this device)' + (n >= 500 ? ' - zoom in for more' : ''));
 }
 map.on('moveend', showLocal);
 
