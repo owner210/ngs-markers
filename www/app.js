@@ -33,8 +33,24 @@ const save = () => { LS.set('ngs_log', log); };
 const saveCache = () => { const k = Object.keys(cache); if (k.length > 5000) k.slice(0, k.length - 5000).forEach(x => delete cache[x]); LS.set('ngs_marks', cache); };
 
 function cls(pid){ const l = log[pid]||{}; return 's-' + (l.status || (l.todo ? 'todo' : 'none')); }
-function icon(pid){ return L.divIcon({className:'pin-wrap', html:`<div class="pin ${cls(pid)}"></div>`, iconSize:[24,30], iconAnchor:[12,29]}); }
-
+function kind(pid){
+  const o = LOCAL.get(pid), t = ((o && o.marker) || '').toUpperCase();
+  if (!t) return ['?', '#757575'];
+  if (t.includes('BENCH MARK') || t.includes('VERTICAL CONTROL')) return ['B', '#1565c0'];
+  if (t.includes('TRIANGULATION')) return ['\u25B2', '#2e7d32'];
+  if (t.includes('GPS ANTENNA')) return ['G', '#6a1b9a'];
+  if (/CHURCH|TANK|TOWER|SPIRE|MAST|STACK|DOME|CUPOLA|BELFRY|STANDPIPE|ELEVATOR|BEACON|FLAGPOLE|FINIAL/.test(t)) return ['S', '#ef6c00'];
+  if (t.includes('DISK')) return ['D', '#00838f'];
+  if (/ROD|PIPE|RIVET|BOLT|NAIL|SPIKE|DRILL|CAP|CROSS|ALUMINUM/.test(t)) return ['R', '#6d4c41'];
+  return ['?', '#757575'];
+}
+function icon(pid){
+  const l = log[pid] || {}, [g, c] = kind(pid);
+  const ring = {found:'#00e676', notfound:'#ff1744', destroyed:'#000'}[l.status] || (l.todo ? '#ffd600' : '#fff');
+  return L.divIcon({className:'', iconSize:[26,26], iconAnchor:[13,13],
+    html:`<div style="width:26px;height:26px;border-radius:50%;background:${c};color:#fff;border:3px solid ${ring};display:flex;align-items:center;justify-content:center;font:700 13px sans-serif;box-shadow:0 1px 4px #0006">${g}</div>`});
+}
+  
 function addMark(m){
   if (!m.pid || !isFinite(m.lat) || !isFinite(m.lon)) return;
   cache[m.pid] = m;
