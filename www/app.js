@@ -172,6 +172,7 @@ fetch('data/IA.json').then(r => r.json()).then(d => {
   const F = d.fields;
   localList = d.marks.map(a => { const o = {}; F.forEach((k, i) => o[k] = a[i]); return o; });
   localList.forEach(o => LOCAL.set(o.pid, o));
+  markers.forEach((mk, pid) => mk.setIcon(icon(pid)));
   showLocal();
 }).catch(() => {});
 function showLocal(){
