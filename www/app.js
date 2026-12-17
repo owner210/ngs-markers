@@ -72,24 +72,8 @@ function addMark(m){
 function refreshIcon(pid){ const mk = markers.get(pid); if (mk) { mk._glyph = kind(pid)[0]; mk.setStyle(sty(pid)); } }
 
 let loadTimer, inflight;
-async function loadView(){
-  if (map.getZoom() < 13) { status('Zoom in to load marks (' + map.getZoom() + '/13)'); return; }
-  if (!localFailed && inIowa(map.getCenter())) return;
-  const b = map.getBounds();
-  inflight?.abort(); inflight = new AbortController();
-  status('Loading marks...');
-  try {
-    const data = await apiFetch('bounds', {minlat: b.getSouth(), maxlat: b.getNorth(), minlon: b.getWest(), maxlon: b.getEast()}, inflight.signal);
-    if (data && data.error) throw new Error(data.error.message || data.error || 'service error');
-    const arr = toList(data).map(norm);
-    arr.forEach(addMark); saveCache();
-    status(arr.length + ' marks' + (arr.length >= MAX_RESULTS ? ' (limit hit, zoom in for more)' : ''));
-  } catch (e) {
-    if (e.name === 'AbortError') return;
-    Object.values(cache).filter(m => b.contains([m.lat, m.lon])).forEach(addMark);
-    status('Could not reach NGS (' + e.message + '). Showing cached marks.'); console.error('NGS load failed', e);
-  }
-}
+async function loadView(){}
+  
 const schedule = () => { clearTimeout(loadTimer); loadTimer = setTimeout(loadView, 100); };
 
 function dist(a,b,c,d){ const R=6371000,t=x=>x*Math.PI/180,dl=t(c-a),dn=t(d-b);
@@ -154,6 +138,7 @@ $('pidGo').onclick = async () => {
   const pid = $('pidSearch').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); if (!pid) return;
   const o = LOCAL.get(pid);
   if (o) { const m = {pid:o.pid, name:o.name, lat:o.lat, lon:o.lon}; addMark(m); map.setView([m.lat, m.lon], 17); openPanel(m.pid); return; }
+   status('PID not in saved data'); return;
   try {
     const list = toList(await apiFetch('pid', {pid}));
     if (!list.length) throw new Error('not found');
@@ -194,7 +179,7 @@ fetch('data/IA.json').then(r => r.json()).then(d => {
   localList.forEach(o => LOCAL.set(o.pid, o));
   localList.forEach(o => addMark({pid:o.pid, name:o.name, lat:o.lat, lon:o.lon}));
   status(localList.length + ' Iowa marks loaded (saved on this device)');
-}).catch(() => { localFailed = true; loadView(); });
+}).catch(e => status('Could not load data/IA.json: ' + e.message));
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
 })();
